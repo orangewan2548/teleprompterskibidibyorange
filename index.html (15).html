@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teleprompter – 6 Words</title>
+<style>
+:root{--bg:#f6f4ee;--fg:#1c1b19;--muted:#7a766c;--accent:#b4491f;--chip:#e8e4d8;--bar:#ffffffd9;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e0d;--fg:#f2efe6;--muted:#8d897d;--accent:#ff9a62;--chip:#232220;--bar:#161514e6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e0e0d;--fg:#f2efe6;--muted:#8d897d;--accent:#ff9a62;--chip:#232220;--bar:#161514e6;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:Georgia,"Times New Roman",serif}
+body{display:flex;flex-direction:column}
+#chips{display:flex;gap:8px;padding:10px 12px;overflow-x:auto;background:var(--bar);flex:none}
+.chip{border:0;border-radius:999px;padding:8px 16px;background:var(--chip);color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--accent);color:#fff}
+#stage{flex:1;overflow-y:auto;scroll-behavior:auto;position:relative}
+#text{max-width:900px;margin:0 auto;padding:30vh 24px 60vh;line-height:1.5;font-size:var(--fs,44px)}
+#text.mirror{transform:scaleX(-1)}
+.word{font-size:1.6em;font-weight:700;color:var(--accent);margin:0}
+.pos{font:600 .4em system-ui,sans-serif;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin:0 0 .8em}
+.lab{font:700 .38em system-ui,sans-serif;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:1.6em 0 .2em}
+p{margin:0}
+.blank{color:var(--accent);letter-spacing:.05em;white-space:nowrap}
+body.fs #chips,body.fs #bar{display:none}
+body.fs.ui #chips,body.fs.ui #bar{display:flex}
+#line{position:absolute;left:0;right:0;top:30vh;height:0;border-top:2px dashed var(--accent);opacity:.35;pointer-events:none}
+#bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:10px 12px;background:var(--bar);flex:none;font:600 14px system-ui,sans-serif}
+#bar button{border:0;border-radius:10px;padding:10px 14px;background:var(--chip);color:var(--fg);font:inherit;cursor:pointer}
+#bar button.go{background:var(--accent);color:#fff}
+#bar label{display:flex;gap:6px;align-items:center;color:var(--muted)}
+input[type=range]{width:90px}
+</style>
+</head>
+<body>
+<div id="chips"></div>
+<div id="stage"><div id="line"></div><div id="text"></div></div>
+<div id="bar">
+  <button id="prev">◀</button>
+  <button id="play" class="go">▶ Play</button>
+  <button id="next">▶</button>
+  <label>Speed <input id="spd" type="range" min="10" max="160" value="45"></label>
+  <label>Size <input id="siz" type="range" min="24" max="90" value="44"></label>
+  <button id="shuf">🔀 Shuffle</button>
+  <button id="mir">Mirror</button>
+  <button id="rev">👁 Reveal</button>
+  <button id="fsb">⛶ Full screen</button>
+</div>
+<script>
+const WORDS=[
+{w:"Expect",story:"Nok looked out of the window. The sky was full of dark clouds, so she packed her umbrella. “I expect it will rain this afternoon,” she told her friend Pim. At two o’clock, the rain began to fall.",def:"to think or believe something will happen, or someone will arrive.",ex:"We are expecting a lot of applicants for the job."},
+{w:"Intend",story:"Ben’s grades were not good last term, but he did not give up. He made a timetable and put it on his wall. “I intend to study for one hour every night,” he told his mother.",def:"to have as a plan or purpose.",ex:"We intend to go to Australia next year."},
+{w:"Predict",story:"The weather reporter studied the maps and numbers. “Tomorrow will be hot and sunny,” she predicted. The next day, the sun was bright and the sky was clear. She was right!",def:"to say that an event or action will happen in the future.",ex:"It’s still not possible to accurately predict the occurrence of earthquakes."},
+{w:"Promise",story:"Mia felt nervous on the first day of camp. Her mother hugged her and said, “I promise I will pick you up at five o’clock on Sunday. I won’t be late.” Mia smiled, because her mother always keeps her word.",def:"to tell someone that you will certainly do something.",ex:"The government have promised that they’ll reduce taxes."},
+{w:"Anticipate",story:"A big food festival was coming to town on Saturday. The cafe owner anticipated a very large crowd. So on Friday, she bought extra rice and hired two more workers.",def:"to think something is gonna happen.",ex:"We don’t anticipate any snags with the negotiations."},
+{w:"Assume",story:"Tom saw that Anna’s desk was empty, and he assumed she was sick. But he did not really know why she was away. The next day, Anna came back and said she had won a singing contest!",def:"to accept something to be true without question or proof.",ex:"I assumed that you knew each other because you went to the same school."}
+];
+let order=WORDS.map((_,i)=>i),cur=0,playing=false,last=0;
+const $=id=>document.getElementById(id),stage=$("stage"),text=$("text");
+function esc(s){return s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+let revealed=false;
+const BL='<span class="blank">_______</span>';
+function blank(s,w){const stem=w.toLowerCase().replace(/e$/,"");return esc(s).replace(new RegExp(stem+"\\w*","gi"),BL)}
+function head(w){return revealed?w:BL}
+function chips(){$("chips").innerHTML=order.map((k,i)=>`<button class="chip${i===cur?" on":""}" data-i="${i}">${i+1}</button>`).join("")}
+function show(i){cur=(i+order.length)%order.length;const d=WORDS[order[cur]];
+ text.innerHTML=`<h1 class="word" id="hw">${head(d.w)}</h1><div class="pos">verb</div><p>${esc(d.story)}</p><div class="lab">Meaning</div><p><b>${d.w}</b> (v.) ${blank(d.def,d.w)}</p><div class="lab">Example</div><p>${esc(d.ex)}</p>`;
+ stage.scrollTop=0;chips()}
+$("chips").onclick=e=>{const b=e.target.closest(".chip");if(b)show(+b.dataset.i)};
+$("prev").onclick=()=>show(cur-1);$("next").onclick=()=>show(cur+1);
+$("shuf").onclick=()=>{for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}show(0)};
+$("mir").onclick=()=>text.classList.toggle("mirror");
+function toggleRev(){revealed=!revealed;$("rev").textContent=revealed?"🙈 Hide":"👁 Reveal";$("hw").innerHTML=head(WORDS[order[cur]].w)}
+$("rev").onclick=toggleRev;
+$("siz").oninput=e=>text.style.setProperty("--fs",e.target.value+"px");
+function setPlay(p){playing=p;$("play").textContent=p?"⏸ Pause":"▶ Play";if(p){last=0;requestAnimationFrame(tick)}}
+function tick(t){if(!playing)return;if(last){stage.scrollTop+=(t-last)/1000*+$("spd").value}last=t;requestAnimationFrame(tick)}
+$("play").onclick=()=>setPlay(!playing);
+document.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();setPlay(!playing)}else if(e.key==="ArrowRight")show(cur+1);else if(e.key==="ArrowLeft")show(cur-1);else if(e.key==="r"||e.key==="R")toggleRev()});
+function setFs(on){document.body.classList.toggle("fs",on);document.body.classList.remove("ui");$("fsb").textContent=on?"✕ Exit":"⛶ Full screen"}
+function toggleFs(){const on=!document.body.classList.contains("fs");setFs(on);try{if(on){const r=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;if(r){const p=r.call(document.documentElement);if(p&&p.catch)p.catch(()=>{})}}else if(document.fullscreenElement){document.exitFullscreen()}}catch(e){}}
+$("fsb").onclick=toggleFs;
+stage.addEventListener("click",()=>{if(document.body.classList.contains("fs"))document.body.classList.toggle("ui")});
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&document.body.classList.contains("fs"))setFs(false)});
+document.addEventListener("keydown",e=>{if(e.key==="f"||e.key==="F")toggleFs()});
+document.addEventListener("webkitfullscreenchange",()=>{if(!document.webkitFullscreenElement&&document.body.classList.contains("fs"))setFs(false)});
+show(0);
+</script>
+</body>
+</html>
